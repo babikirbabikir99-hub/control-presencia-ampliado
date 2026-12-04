@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Presencia Studio · Control de asistencia</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="#registro" aria-label="Presencia Studio, inicio"><span class="brand-mark" aria-hidden="true"></span> Presencia <span>Studio</span></a>
+      <nav aria-label="Módulos de presencia">
+        <a href="#registro">Fichaje</a>
+        <a href="#consulta">Consultas</a>
+        <a href="#horarios">Horarios</a>
+      </nav>
+      <span class="connection" id="connection"><i aria-hidden="true"></i> Conectando</span>
+    </div>
+  </header>
+  <main>
+    <header class="page-header">
+      <div>
+        <h1 id="page-title">Control de presencia</h1>
+        <p id="page-description">Registra la entrada o salida y consulta el estado de la jornada.</p>
+      </div>
+      <div class="header-date"><strong id="today">—</strong><span id="zone"></span></div>
+    </header>
+    <p id="startup-error" class="notice negative" role="alert" hidden></p>
+
+    <section id="registro" class="module" aria-labelledby="page-title">
+      <div class="clock-layout">
+        <article class="card clock-card">
+          <h2>Registrar fichaje</h2>
+          <form id="clock-form">
+            <label for="clock-person">Persona</label>
+            <select id="clock-person" name="person" required></select>
+            <div class="shift-panel">
+              <span>Jornada asignada</span><strong id="clock-schedule">—</strong>
+              <span class="badge" id="clock-status">Sin seleccionar</span>
+            </div>
+            <div class="action-row">
+              <button class="primary" type="submit" value="ENTRADA"><span aria-hidden="true">↳</span> Fichar entrada</button>
+              <button class="secondary" type="submit" value="SALIDA"><span aria-hidden="true">↗</span> Fichar salida</button>
+            </div>
+            <details id="simulation" class="subtle-details" hidden>
+              <summary>Simular fecha y hora</summary>
+              <label for="clock-at">Fecha y hora de simulación</label>
+              <input id="clock-at" name="at" type="datetime-local">
+              <small>Si queda vacío, se usa la hora del servidor.</small>
+            </details>
+          </form>
+          <p id="clock-feedback" class="notice" role="status" hidden></p>
+        </article>
+        <article class="card activity">
+          <div class="card-head"><h2>Últimos fichajes</h2><span id="events-date"></span></div>
+          <p id="events-empty" class="empty">Todavía no hay fichajes registrados para esta persona.</p>
+          <ol id="clock-events" class="timeline"></ol>
+        </article>
+      </div>
+      <div class="metrics" aria-label="Resumen de jornada">
+        <article class="metric"><span>Tiempo trabajado</span><strong id="clock-worked">—</strong></article>
+        <article class="metric"><span>Tiempo previsto</span><strong id="clock-expected">—</strong></article>
+        <article class="metric"><span>Desviación</span><strong id="clock-deviation">—</strong></article>
+      </div>
+    </section>
+
+    <section id="consulta" class="module" aria-labelledby="page-title" hidden>
+      <article class="card query-card">
+        <h2>Periodo de consulta</h2>
+        <form id="report-form" class="report-form">
+          <div class="field"><label for="report-person">Persona</label><select id="report-person" name="person" required></select></div>
+          <div class="field"><label for="report-from">Desde</label><input id="report-from" name="from" type="date" required></div>
+          <div class="field"><label for="report-to">Hasta</label><input id="report-to" name="to" type="date" required></div>
+          <button type="submit" class="primary">Consultar</button>
+        </form>
+        <p id="report-feedback" class="notice" role="status" hidden></p>
+      </article>
+      <div class="metrics four" aria-label="Resumen del periodo">
+        <article class="metric"><span>Tiempo trabajado</span><strong id="report-worked">—</strong></article>
+        <article class="metric"><span>Tiempo previsto</span><strong id="report-expected">—</strong></article>
+        <article class="metric"><span>Desviación</span><strong id="report-deviation">—</strong></article>
+        <article class="metric"><span>Días con incidencias</span><strong id="report-incidents">—</strong></article>
+      </div>
+      <article class="card report-card">
+        <div class="card-head"><h2>Detalle por jornada</h2><button id="export" class="secondary" type="button" disabled>Descargar CSV</button></div>
+        <div class="inline-field"><label for="report-filter">Filtrar incidencias</label>
+          <select id="report-filter">
+            <option value="">Todas las jornadas</option><option value="all">Solo con incidencias</option>
+            <option value="RETRASO">Retraso</option><option value="SALIDA_TEMPRANA">Salida temprana</option>
+            <option value="TRAMO_SIN_FICHAJE">Tramo sin fichaje</option><option value="AUSENCIA">Ausencia</option>
+            <option value="SALIDA_PENDIENTE">Salida pendiente</option>
+          </select>
+        </div>
+        <p id="report-empty" class="empty">Selecciona una persona y un periodo.</p>
+        <div id="report-days" class="report-days"></div>
+      </article>
+    </section>
+
+    <section id="horarios" class="module" aria-labelledby="page-title" hidden>
+      <article class="card">
+        <h2>Horarios disponibles</h2>
+        <div id="schedule-list" class="schedule-list"></div>
+      </article>
+      <div class="planning-grid">
+        <article class="card">
+          <h2>Nuevo horario</h2>
+          <form id="schedule-form">
+            <label for="schedule-name">Nombre del horario</label><input id="schedule-name" name="name" maxlength="60" required>
+            <label for="schedule-kind">Tipo de horario</label>
+            <select id="schedule-kind" name="kind">
+              <option value="CORRIDO">Corrido</option><option value="PARTIDO">Partido</option>
+              <option value="TURNO">Turno</option><option value="GUARDIA">Guardia</option>
+            </select>
+            <fieldset><legend>Días activos</legend><div class="week" id="week"></div></fieldset>
+            <div class="two-fields">
+              <div class="field"><label for="span-start">Inicio del tramo</label><input id="span-start" name="start" type="time" value="08:00" required></div>
+              <div class="field"><label for="span-end">Fin del tramo</label><input id="span-end" name="end" type="time" value="16:00" required></div>
+            </div>
+            <div id="second-span" class="two-fields" hidden>
+              <div class="field"><label for="span-start-two">Inicio del segundo tramo</label><input id="span-start-two" name="startTwo" type="time" value="17:00"></div>
+              <div class="field"><label for="span-end-two">Fin del segundo tramo</label><input id="span-end-two" name="endTwo" type="time" value="20:00"></div>
+            </div>
+            <label for="grace">Tolerancia en minutos</label><input id="grace" name="grace" type="number" value="5" min="0" max="60" required>
+            <button type="submit" class="primary">Crear horario</button>
+            <p class="notice" role="status" hidden></p>
+          </form>
+        </article>
+
+        <div class="planning-side">
+          <article class="card">
+            <h2>Asignar un horario</h2>
+            <form id="assignment-form">
+              <label for="assign-person">Persona</label><select id="assign-person" name="person" required></select>
+              <label for="assign-schedule">Horario</label><select id="assign-schedule" name="scheduleId" required></select>
+              <div class="two-fields">
+                <div class="field"><label for="assign-start">Inicio de asignación</label><input id="assign-start" name="from" type="date" required></div>
+                <div class="field"><label for="assign-end">Fin de asignación</label><input id="assign-end" name="to" type="date" required></div>
+              </div>
+              <button class="primary" type="submit">Guardar asignación</button>
+              <p class="notice" role="status" hidden></p>
+            </form>
+            <div id="assignments" class="record-list"></div>
+          </article>
+          <article class="card">
+            <h2>Excepción de calendario</h2>
+            <form id="exception-form">
+              <label for="exception-person">Persona</label><select id="exception-person" name="person" required></select>
+              <div class="two-fields">
+                <div class="field"><label for="exception-day">Fecha</label><input id="exception-day" name="day" type="date" required></div>
+                <div class="field"><label for="exception-schedule">Plan para ese día</label><select id="exception-schedule" name="scheduleId"></select></div>
+              </div>
+              <label for="exception-reason">Motivo</label><input id="exception-reason" name="reason" maxlength="100" placeholder="Ej. Cambio por guardia" required>
+              <button class="primary" type="submit">Guardar excepción</button>
+              <p class="notice" role="status" hidden></p>
+            </form>
+            <div id="exceptions" class="record-list"></div>
+          </article>
+          <article class="card">
+            <details class="person-details">
+              <summary>Dar de alta una persona</summary>
+              <form id="person-form">
+                <label for="person-code">Código</label><input id="person-code" name="code" maxlength="16" required>
+                <label for="person-name">Nombre</label><input id="person-name" name="name" maxlength="60" required>
+                <label for="person-team">Equipo</label><input id="person-team" name="team" maxlength="50" required>
+                <button class="primary" type="submit">Guardar persona</button>
+                <p class="notice" role="status" hidden></p>
+              </form>
+            </details>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer"><span>Presencia Studio</span><span id="environment"></span></footer>
+</body>
+</html>
