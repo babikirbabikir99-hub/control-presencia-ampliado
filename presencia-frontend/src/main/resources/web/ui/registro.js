@@ -22,6 +22,7 @@ export function clockModule(app, meta) {
             if (ticket !== sequence) return;
             status.textContent = labels[day?.status] ?? "Sin seleccionar";
             status.className = "badge " + tone(day?.status);
+            id("clock-day").textContent = day ? "Jornada asignada · " + dateLabel(day.day) : "Jornada asignada";
             id("clock-schedule").textContent = day?.schedule ?? "—";
             id("clock-worked").textContent = day ? formatMinutes(day.worked) : "—";
             id("clock-expected").textContent = day ? formatMinutes(day.expected) : "—";
