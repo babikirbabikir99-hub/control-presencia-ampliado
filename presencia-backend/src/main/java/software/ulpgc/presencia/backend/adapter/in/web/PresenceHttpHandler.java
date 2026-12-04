@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
@@ -71,6 +72,12 @@ public final class PresenceHttpHandler implements HttpHandler {
                     default -> 409;
                 };
                 error(exchange, status, domain.code().name(), domain.getMessage());
+            } catch (ValueInstantiationException invalid) {
+                if (invalid.getCause() instanceof IllegalArgumentException validation) {
+                    error(exchange, 400, "DATOS_INVALIDOS", validation.getMessage());
+                } else {
+                    error(exchange, 400, "JSON_INVALIDO", "Revisa los valores de la petición.");
+                }
             } catch (JsonProcessingException malformed) {
                 error(exchange, 400, "JSON_INVALIDO", "Revisa los nombres de los campos, los valores y el formato JSON.");
             } catch (IllegalArgumentException | DateTimeException invalid) {

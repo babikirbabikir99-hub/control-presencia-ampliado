@@ -43,7 +43,8 @@ public record Schedule(long id, String name, Kind kind, Set<DayOfWeek> days, Lis
     }
 
     public List<Span.Window> windows(LocalDate day, ZoneId zone) {
-        return spans.stream().map(span -> span.on(day, zone)).toList();
+        return spans.stream().map(span -> span.on(day, zone))
+                .filter(window -> window.start().isBefore(window.end())).toList();
     }
 
     public Schedule withId(long newId) {

@@ -2,6 +2,7 @@ package software.ulpgc.presencia.core.model;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 
@@ -19,8 +20,13 @@ public record Span(LocalTime start, LocalTime end) {
 
     public Window on(LocalDate date, ZoneId zone) {
         LocalDate endDate = overnight() ? date.plusDays(1) : date;
-        return new Window(date.atTime(start).atZone(zone).toInstant(),
-                endDate.atTime(end).atZone(zone).toInstant());
+        return new Window(resolve(date.atTime(start), zone), resolve(endDate.atTime(end), zone));
+    }
+
+    private Instant resolve(LocalDateTime local, ZoneId zone) {
+        var transition = zone.getRules().getTransition(local);
+        // En el salto de primavera, las horas inexistentes se llevan al instante del salto.
+        return transition != null && transition.isGap() ? transition.getInstant() : local.atZone(zone).toInstant();
     }
 
     public record Window(Instant start, Instant end) {}
