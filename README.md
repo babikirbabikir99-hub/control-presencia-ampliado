@@ -84,6 +84,10 @@ API :8091 → PresenceUseCases → PresenceService
                                 └─ PunchStore
                                      ↑
                              SqlitePresenceStore → SQLite
+
+PublishPunchEvents
+  ├─ PunchEventOutbox ← SqlitePresenceStore → pendientes en SQLite
+  └─ PunchEventPublisher ← ActiveMqPunchPublisher → cola en ActiveMQ
 ```
 
 | Módulo | Responsabilidad |
@@ -92,7 +96,9 @@ API :8091 → PresenceUseCases → PresenceService
 | `presencia-backend` | `PresenceService` coordina los casos de uso. `WorkCalendar` resuelve asignaciones y excepciones. El puerto de entrada es `PresenceUseCases`. |
 | `presencia-frontend` | Vistas en `ui/`, coordinación en `application/presence.js` y adaptador `adapter/http-presence.js` bajo `src/main/resources/web`. `PresenciaMain` conecta los dos servidores. |
 
-`PresenceHttpHandler` traduce HTTP y JSON. `SqlitePresenceStore` implementa los puertos de salida. `BackendMain` inyecta esos puertos y un reloj. La dependencia del módulo del frontend hacia el backend se usa en el lanzador conjunto. El navegador opera mediante HTTP.
+`PresenceHttpHandler` traduce HTTP y JSON. `PresenceService` usa los puertos `PlanningStore` y `PunchStore` para guardar y consultar horarios y fichajes. `PublishPunchEvents` usa sus propios puertos para leer los pendientes y publicarlos. El adaptador de mensajería encapsula ActiveMQ y el de persistencia encapsula SQLite.
+
+`BackendMain` conecta los casos de uso con los adaptadores y el reloj. El navegador se comunica por HTTP. La dependencia Maven del frontend hacia el backend se usa en `PresenciaMain`, el lanzador conjunto de IntelliJ.
 
 ### Modelo y trazabilidad
 
