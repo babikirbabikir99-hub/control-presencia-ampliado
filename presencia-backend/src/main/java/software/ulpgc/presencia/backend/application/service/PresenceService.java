@@ -147,8 +147,10 @@ public final class PresenceService implements PresenceUseCases {
         var plans = calendar.load(code);
         var events = punches.events(code, from, to).stream().collect(Collectors.groupingBy(Punch::workDay));
         Instant now = clock.instant();
-        return from.datesUntil(to.plusDays(1))
-                .map(day -> summarize(day, plans, events.getOrDefault(day, List.of()), now)).toList();
+        var days = from.datesUntil(to.plusDays(1)).toList();
+        // El cálculo de cada día es independiente. Las consultas a SQLite ya terminaron.
+        var stream = days.size() >= 28 ? days.parallelStream() : days.stream();
+        return stream.map(day -> summarize(day, plans, events.getOrDefault(day, List.of()), now)).toList();
     }
 
     private LocalDate workDay(Instant time, WorkCalendar.Calendar plans) {

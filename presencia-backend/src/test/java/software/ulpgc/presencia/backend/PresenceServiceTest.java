@@ -58,6 +58,16 @@ final class PresenceServiceTest {
         assertTrue(day().incidents().isEmpty());
     }
 
+    @Test void longReportMatchesIndividualDaysInDateOrder() {
+        assign(Schedule.Kind.CORRIDO, span("08:00", "16:00"));
+        punch(ENTRADA, "2026-03-02T08:18:00Z");
+        punch(SALIDA, "2026-03-02T15:40:00Z");
+        var end = MONDAY.plusDays(29);
+        var expected = MONDAY.datesUntil(end.plusDays(1))
+                .map(day -> service.report("DEMO", day, day).getFirst()).toList();
+        assertEquals(expected, service.report("DEMO", MONDAY, end));
+    }
+
     @Test void overnightExitRemainsAttachedToStartingDay() {
         assign(Schedule.Kind.GUARDIA, span("22:00", "06:00"));
         punch(ENTRADA, "2026-03-02T22:00:00Z");

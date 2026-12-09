@@ -1,6 +1,7 @@
 package software.ulpgc.presencia.backend.adapter.out.persistence;
 
 import software.ulpgc.presencia.backend.application.port.out.PlanningStore;
+import software.ulpgc.presencia.backend.application.port.out.PunchEventOutbox;
 import software.ulpgc.presencia.backend.application.port.out.PunchStore;
 import software.ulpgc.presencia.core.model.*;
 
@@ -18,12 +19,19 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
-public final class SqlitePresenceStore implements PlanningStore, PunchStore {
+public final class SqlitePresenceStore implements PlanningStore, PunchStore, PunchEventOutbox {
     private final String url;
+    private final boolean publishEvents;
 
     public SqlitePresenceStore(Path database) throws IOException {
+        this(database, false);
+    }
+
+    public SqlitePresenceStore(Path database, boolean publishEvents) throws IOException {
+        this.publishEvents = publishEvents;
         Path file = database.toAbsolutePath().normalize();
         Files.createDirectories(file.getParent());
         url = "jdbc:sqlite:" + file;
@@ -143,11 +151,40 @@ public final class SqlitePresenceStore implements PlanningStore, PunchStore {
     }
 
     @Override public Punch append(Punch punch) {
+        try (var connection = open()) {
+            connection.setAutoCommit(false);
+            try {
+                Punch saved = query(connection, """
+                        INSERT INTO punch(person,work_day,event_at,kind,origin)
+                        VALUES (?,?,?,?,?) RETURNING *
+                        """, this::punchRow, punch.person(), punch.workDay().toString(), punch.time().toString(),
+                        punch.kind().name(), punch.origin().name()).getFirst();
+                if (publishEvents) {
+                    try (var insert = prepare(connection, "INSERT INTO punch_outbox(event_id,punch_id) VALUES (?,?)",
+                            UUID.randomUUID().toString(), saved.id())) {
+                        insert.executeUpdate();
+                    }
+                }
+                connection.commit();
+                return saved;
+            } catch (SQLException | RuntimeException error) {
+                try { connection.rollback(); } catch (SQLException rollback) { error.addSuppressed(rollback); }
+                throw error;
+            }
+        } catch (SQLException error) {
+            throw storageError(error);
+        }
+    }
+
+    @Override public List<Event> pending(int limit) {
         return query("""
-                INSERT INTO punch(person,work_day,event_at,kind,origin)
-                VALUES (?,?,?,?,?) RETURNING *
-                """, this::punchRow, punch.person(), punch.workDay().toString(), punch.time().toString(),
-                punch.kind().name(), punch.origin().name()).getFirst();
+                SELECT p.*, o.event_id FROM punch_outbox o JOIN punch p ON p.id = o.punch_id
+                ORDER BY p.id LIMIT ?
+                """, row -> new Event(row.getString("event_id"), punchRow(row)), limit);
+    }
+
+    @Override public void acknowledge(String eventId) {
+        update("DELETE FROM punch_outbox WHERE event_id = ?", eventId);
     }
 
     private Person personRow(ResultSet row) throws SQLException {

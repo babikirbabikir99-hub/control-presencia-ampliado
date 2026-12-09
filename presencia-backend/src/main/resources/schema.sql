@@ -47,3 +47,7 @@ CREATE TABLE IF NOT EXISTS punch (
 );
 CREATE INDEX IF NOT EXISTS punch_person_work_day ON punch(person, work_day, id);
 CREATE INDEX IF NOT EXISTS punch_person_id ON punch(person, id);
+CREATE TABLE IF NOT EXISTS punch_outbox (
+    event_id TEXT PRIMARY KEY NOT NULL,
+    punch_id INTEGER UNIQUE NOT NULL REFERENCES punch(id)
+);

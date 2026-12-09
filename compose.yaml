@@ -1,0 +1,27 @@
+services:
+  app:
+    build: .
+    environment:
+      PRESENCE_FRONTEND_HOST: 0.0.0.0
+      PRESENCE_BACKEND_HOST: 0.0.0.0
+      PRESENCE_FRONTEND_ORIGIN: http://localhost:5181
+      PRESENCE_API_URL: http://localhost:8091
+      PRESENCE_DB: /app/data/presencia.db
+      PRESENCE_BROKER_URL: tcp://broker:61616
+    ports:
+      - "127.0.0.1:5181:5181"
+      - "127.0.0.1:8091:8091"
+    volumes:
+      - presence-data:/app/data
+    depends_on:
+      - broker
+  broker:
+    image: apache/activemq:6.3.3
+    ports:
+      - "127.0.0.1:8161:8161"
+    volumes:
+      - broker-data:/opt/apache-activemq/data
+
+volumes:
+  presence-data:
+  broker-data:

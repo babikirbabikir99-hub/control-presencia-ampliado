@@ -37,8 +37,22 @@ El backend usa el servidor HTTP del JDK, Jackson para JSON y SQLite JDBC. JUnit 
 | `PRESENCE_DB` | `data/presencia.db`, relativo al directorio de trabajo |
 | `PRESENCE_ZONE` | `Atlantic/Canary` |
 | `PRESENCE_DEMO` | `true` |
+| `PRESENCE_BROKER_URL` | Vacío. Configura una URL OpenWire para activar la publicación en ActiveMQ. |
+| `PRESENCE_BROKER_USER`, `PRESENCE_BROKER_PASSWORD` | Opcionales para un broker con autenticación. |
 
 En el primer arranque con una base vacía, el modo de demostración crea horarios y datos ficticios. `PRESENCE_DEMO=false` deshabilita la carga inicial y el fichaje con hora manual. Para comenzar vacío, usa además otro archivo en `PRESENCE_DB`.
+
+## Docker Compose y ActiveMQ
+
+Desde la raíz, ejecuta `docker compose up --build` con Docker y el complemento Compose instalados. Abre [Presencia Studio](http://localhost:5181). El contenedor de la aplicación arranca el frontend y el backend. Un segundo contenedor ejecuta Apache ActiveMQ Classic 6.3.3. `docker compose down` detiene los servicios y conserva sus volúmenes de datos.
+
+Para comprobar la cola, ficha con una persona de demostración y abre [Queues en la consola local de ActiveMQ](http://localhost:8161/admin/queues.jsp). Busca `presence.punch-recorded`. El puerto OpenWire `61616` se usa dentro de la red de Compose, entre la aplicación y el broker.
+
+1. Con el broker configurado, SQLite guarda el fichaje y su fila en `punch_outbox` en la misma transacción.
+2. `PublishPunchEvents` lee los pendientes y usa el puerto `PunchEventPublisher`. `ActiveMqPunchPublisher` envía un mensaje JSON persistente mediante Jakarta Messaging. Incluye `eventId`, tipo de evento, identificador y código de persona, jornada, fecha UTC, tipo y origen del fichaje.
+3. Si el broker falla, el fichaje sigue disponible. El publicador reintenta cada tres segundos. Una interrupción entre el envío y el borrado del pendiente puede duplicar un mensaje. Un consumidor externo puede deduplicarlo por `eventId`.
+
+El arranque con `PresenciaMain` funciona con SQLite cuando `PRESENCE_BROKER_URL` queda vacío. Solo se encolan los fichajes nuevos que se registran con el broker configurado. Usa los datos ficticios incluidos para la demostración.
 
 ## Tres módulos de uso
 
@@ -94,6 +108,8 @@ Cada fila de `punch` guarda un identificador, la persona, el día de jornada, el
 - Se calcula tiempo real según la zona configurada. En el salto primaveral, una hora programada inexistente se ajusta al instante del salto. En otoño, la planificación usa la primera ocurrencia. El modo demo rechaza horas manuales ambiguas o inexistentes.
 - La aplicación es local y académica. Usa una instancia de backend por archivo SQLite. La asignación es por persona. El equipo se guarda como dato organizativo. La aplicación carece de cuentas, roles y corrección manual de fichajes.
 
+Los informes de 28 días o más usan un stream paralelo para calcular jornadas independientes. Se cargan los horarios y fichajes desde SQLite antes de procesar los días, y el resultado mantiene el orden de fechas. Las consultas cortas usan un stream secuencial.
+
 ## Contrato HTTP
 
 Los POST aceptan JSON. Los GET devuelven JSON. Fechas `YYYY-MM-DD`, horas locales `HH:mm` e instantes de respuesta en UTC.
@@ -127,7 +143,7 @@ Un GET correcto devuelve `200` y un POST correcto `201`. Los datos incompletos o
 
 ## Verificación y capturas
 
-`mvn clean verify` ejecuta las pruebas de horarios, cambio de hora, reglas de fichaje, excepciones y reapertura de SQLite. La prueba de navegador arrancó los servidores por separado, probó los tres módulos, descargó el CSV y arrancó el lanzador conjunto con la misma base de datos. Para repetir la demostración:
+`mvn clean verify` ejecuta las pruebas de horarios, cambio de hora, reglas de fichaje, excepciones y reapertura de SQLite. También comprueba que el informe paralelo coincide con la consulta secuencial y recibe un evento JMS en un broker ActiveMQ real iniciado para la prueba. La prueba de navegador arrancó los servidores por separado, probó los tres módulos, descargó el CSV y arrancó el lanzador conjunto con la misma base de datos. Para repetir la demostración:
 
 1. Con `OFI-01`, simula un día laborable pasado con entrada a las **08:18** y salida a las **15:40**. Antes de registrar la salida, intenta otra entrada para comprobar el error.
 2. Consulta ese día. Deben aparecer **7 h 22 min** trabajados, **38 min** de déficit, retraso y salida temprana. Prueba el filtro y la descarga de CSV.
