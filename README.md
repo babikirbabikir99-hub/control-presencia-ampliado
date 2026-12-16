@@ -46,7 +46,16 @@ En el primer arranque con una base vacía, el modo de demostración crea horario
 
 Desde la raíz, ejecuta `docker compose up --build` con Docker y el complemento Compose instalados. Abre [Presencia Studio](http://localhost:5181). El contenedor de la aplicación arranca el frontend y el backend. Un segundo contenedor ejecuta Apache ActiveMQ Classic 6.3.3. `docker compose down` detiene los servicios y conserva sus volúmenes de datos.
 
-Para comprobar la cola, ficha con una persona de demostración y abre [Queues en la consola local de ActiveMQ](http://localhost:8161/admin/queues.jsp). Busca `presence.punch-recorded`. El puerto OpenWire `61616` se usa dentro de la red de Compose, entre la aplicación y el broker.
+Para comprobar la cola, ficha con una persona de demostración y ejecuta estos comandos desde la raíz. El puerto OpenWire `61616` se utiliza dentro de la red de Compose. La consola de administración en `8161` puede responder `403` porque Jetty limita el acceso a la interfaz local del contenedor. El comando `browse` muestra los identificadores sin consumir los mensajes.
+
+```powershell
+docker compose ps
+curl.exe -i http://localhost:8091/health
+docker compose exec -T app getent hosts broker
+docker compose exec -T broker /opt/apache-activemq/bin/activemq browse --amqurl tcp://localhost:61616 queue:presence.punch-recorded | Select-String '^JMS_HEADER_FIELD:JMSMessageID'
+```
+
+Para ensayar la recuperación, ejecuta `docker compose stop broker`, registra un fichaje de prueba y revisa `docker compose logs --tail 40 app`. Reactiva el broker con `docker compose start broker`. Espera a que aparezca como saludable en `docker compose ps` y repite la consulta de la cola. La comprobación de la aplicación verifica la página y la API. La del broker comprueba por separado la escucha en el puerto OpenWire.
 
 1. Con el broker configurado, SQLite guarda el fichaje y su fila en `punch_outbox` en la misma transacción.
 2. `PublishPunchEvents` lee los pendientes y usa el puerto `PunchEventPublisher`. `ActiveMqPunchPublisher` envía un mensaje JSON persistente mediante Jakarta Messaging. Incluye `eventId`, tipo de evento, identificador y código de persona, jornada, fecha UTC, tipo y origen del fichaje.
@@ -146,6 +155,61 @@ Un GET correcto devuelve `200` y un POST correcto `201`. Los datos incompletos o
 ```json
 {"code":"SALIDA_SIN_ENTRADA","message":"Registra una entrada antes de fichar la salida."}
 ```
+
+## Pruebas y entrega
+
+| Práctica | Aplicación y comprobación |
+| --- | --- |
+| 1 · Java y refactorización | Depura `PresenceCalculator.calculate` en `PresenceCalculatorTest`. Compara el estado al cierre de un tramo y al final del día. |
+| 2 · Entrada y salida | Comprueba el CSV de consultas y la conservación de caracteres acentuados. |
+| 3 · Cliente HTTP | `HttpPresence` distingue JSON mal formado, errores HTTP y caída de conexión. |
+| 4 · Servicio | `PresenceHttpHandlerTest` comprueba alta, duplicado, errores JSON y estados HTTP. |
+| 5 · Descubrimiento | `GET /health` comprueba que la API responde. La cabecera `X-Node` identifica la instancia mediante `PRESENCE_NODE`. El laboratorio inferior balancea el contenido web. |
+| 6 · Persistencia | `SqlitePresenceStore` conserva fichajes y pendientes. Prueba la reapertura y el reenvío tras una caída del broker. |
+| 7 · Automatización | JUnit cubre límites y contratos HTTP con puertos efímeros. GitHub Actions ejecuta las pruebas y empaqueta el JAR. |
+
+Con Java 21, Maven y Node 24, ejecuta las pruebas desde la raíz.
+
+```powershell
+mvn -B -ntp clean verify
+node --test .\presencia-frontend\src\test\js\http-client.test.mjs
+```
+
+Cada solicitud de cambios a `main` y cada envío a esa rama ejecutan la verificación. El artefacto `presencia-studio` contiene el JAR ejecutable. Crear una etiqueta nueva `v*` activa además la publicación del JAR verificado en GitHub Releases. Para probar los cambios basta con abrir la solicitud.
+
+## Laboratorio opcional de balanceo
+
+Esta variante usa Docker Compose con soporte de `configs.content`. Elige este montaje con el puerto 5181 libre y el lanzador conjunto apagado. Detén antes el Compose habitual con `docker compose down` desde su proyecto. La base local de esta variante es distinta del volumen de Docker. Consul en modo de desarrollo comprueba `/config` y NGINX descubre por DNS SRV dos réplicas web sin estado. Se mantiene una sola API para coordinar los fichajes y las escrituras SQLite.
+
+En la primera terminal, compila y deja encendida la API.
+
+```powershell
+mvn -B -ntp clean verify
+java -cp .\presencia-frontend\target\presencia-frontend-1.0.0.jar software.ulpgc.presencia.backend.config.BackendMain
+```
+
+En otra terminal, desde la misma raíz, prueba el reparto y la retirada de un nodo.
+
+```powershell
+$lab = @('-p', 'balance-presencia', '-f', 'compose.balance.yaml')
+docker compose @lab config --quiet
+docker compose @lab up -d --wait --wait-timeout 90
+docker compose @lab ps
+curl.exe -i http://localhost:8091/health
+function Test-PresenciaWeb {
+    1..6 | ForEach-Object { curl.exe -si http://localhost:5181/config | Select-String 'HTTP/|X-Node' }
+}
+Test-PresenciaWeb
+docker compose @lab stop web-a
+Start-Sleep -Seconds 8
+Test-PresenciaWeb
+docker compose @lab start web-a
+Start-Sleep -Seconds 8
+Test-PresenciaWeb
+docker compose @lab down
+```
+
+Espera respuestas `200` con dos direcciones en `X-Node`, después una y finalmente dos. Las sondas también generan solicitudes. Durante el cambio puede haber un error transitorio hasta que se actualice el DNS. Si persiste, revisa `docker compose @lab logs --tail 60 nginx consul web-a web-b` antes de apagar el laboratorio. Para terminar la API pulsa **Ctrl+C** en la primera terminal.
 
 ## Verificación y capturas
 

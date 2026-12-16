@@ -1,0 +1,77 @@
+# Ejecutar tras mvn clean verify. El proceso BackendMain es único y se inicia aparte.
+x-web: &web
+  image: eclipse-temurin:21-jre
+  volumes:
+    - type: bind
+      source: ./presencia-frontend/target/presencia-frontend-1.0.0.jar
+      target: /app/web.jar
+      read_only: true
+      bind:
+        create_host_path: false
+  command: ["java", "-cp", "/app/web.jar", "software.ulpgc.presencia.frontend.config.FrontendMain"]
+  environment:
+    PRESENCE_FRONTEND_HOST: 0.0.0.0
+  restart: on-failure
+
+services:
+  web-a: *web
+  web-b: *web
+  consul:
+    image: hashicorp/consul:2.1.1
+    command: ["agent", "-dev", "-client=0.0.0.0", "-recursor=127.0.0.11", "-log-level=info"]
+    configs:
+      - source: services
+        target: /consul/config/web.json
+    healthcheck:
+      test: ["CMD-SHELL", "nslookup -type=SRV _presencia-web._tcp.service.consul 127.0.0.1:8600 | grep -q 'service ='"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  nginx:
+    image: nginx:1.28-alpine
+    depends_on:
+      consul:
+        condition: service_healthy
+        restart: true
+      web-a:
+        condition: service_started
+      web-b:
+        condition: service_started
+    ports:
+      - "127.0.0.1:5181:80"
+    configs:
+      - source: proxy
+        target: /etc/nginx/conf.d/default.conf
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/config"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+      start_period: 15s
+
+configs:
+  services:
+    content: |
+      {
+        "services": [
+          {"id":"web-a", "name":"presencia-web", "address":"web-a", "port":5181,
+           "check":{"http":"http://web-a:5181/config", "interval":"2s", "timeout":"1s"}},
+          {"id":"web-b", "name":"presencia-web", "address":"web-b", "port":5181,
+           "check":{"http":"http://web-b:5181/config", "interval":"2s", "timeout":"1s"}}
+        ]
+      }
+  proxy:
+    content: |
+      upstream frontend {
+          zone frontend 64k;
+          resolver consul:8600 valid=2s ipv6=off;
+          server service.consul service=presencia-web resolve;
+      }
+      server {
+          listen 80;
+          location / {
+              proxy_pass http://frontend;
+              proxy_connect_timeout 1s;
+              add_header X-Node $$upstream_addr;
+          }
+      }
