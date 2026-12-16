@@ -17,7 +17,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -27,6 +26,7 @@ public final class PresenceHttpHandler implements HttpHandler {
     private final Clock clock;
     private final String origin;
     private final boolean demo;
+    private final String node = System.getenv().getOrDefault("PRESENCE_NODE", "presencia");
     private final ObjectMapper json = new ObjectMapper()
             .registerModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -43,6 +43,7 @@ public final class PresenceHttpHandler implements HttpHandler {
         try (exchange) {
             var response = exchange.getResponseHeaders();
             response.set("Cache-Control", "no-store");
+            response.set("X-Node", node);
             response.set("Vary", "Origin");
             String requestOrigin = exchange.getRequestHeaders().getFirst("Origin");
             if (requestOrigin != null && !requestOrigin.equals(origin)) {
@@ -53,6 +54,15 @@ public final class PresenceHttpHandler implements HttpHandler {
                 response.set("Access-Control-Allow-Origin", origin);
                 response.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
                 response.set("Access-Control-Allow-Headers", "Content-Type");
+            }
+            if (exchange.getRequestURI().getPath().equals("/health")) {
+                if (exchange.getRequestMethod().equals("GET")) {
+                    send(exchange, 200, Map.of("status", "OK"));
+                } else {
+                    response.set("Allow", "GET");
+                    error(exchange, 405, "METODO_NO_PERMITIDO", "Método no permitido.");
+                }
+                return;
             }
             String method = exchange.getRequestMethod();
             if (method.equals("OPTIONS")) {
@@ -144,7 +154,7 @@ public final class PresenceHttpHandler implements HttpHandler {
 
     private <T> T body(HttpExchange exchange, Class<T> type) throws IOException {
         String content = exchange.getRequestHeaders().getFirst("Content-Type");
-        if (content == null || !content.split(";", 2)[0].strip().toLowerCase(Locale.ROOT).equals("application/json")) {
+        if (content == null || !content.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
             throw new IllegalArgumentException("Envía la petición como application/json.");
         }
         byte[] data = exchange.getRequestBody().readNBytes(MAX_BODY + 1);

@@ -9,4 +9,12 @@ public record Assignment(String person, long scheduleId, LocalDate from, LocalDa
             throw new IllegalArgumentException("Elige un horario y un periodo de asignación válido.");
         }
     }
+
+    public boolean covers(LocalDate day) {
+        return !day.isBefore(from) && !day.isAfter(to);
+    }
+
+    public boolean overlaps(Assignment other) {
+        return person.equals(other.person) && !to.isBefore(other.from) && !from.isAfter(other.to);
+    }
 }

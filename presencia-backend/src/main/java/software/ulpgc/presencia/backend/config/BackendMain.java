@@ -39,7 +39,9 @@ public final class BackendMain {
         if (demo) DemoData.seed(app);
 
         HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 0);
-        server.createContext("/api/", new PresenceHttpHandler(app, clock, origin, demo));
+        var handler = new PresenceHttpHandler(app, clock, origin, demo);
+        server.createContext("/api/", handler);
+        server.createContext("/health", handler);
         var requests = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(requests);
         server.start();

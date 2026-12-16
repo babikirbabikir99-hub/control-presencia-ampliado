@@ -1,6 +1,9 @@
 package software.ulpgc.presencia.core;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import software.ulpgc.presencia.core.model.Assignment;
 import software.ulpgc.presencia.core.model.Schedule;
 import software.ulpgc.presencia.core.model.Span;
 
@@ -22,12 +25,30 @@ final class ScheduleTest {
     @Test void overnightWindowFinishesTheNextDay() {
         var window = span("22:00", "06:00").on(LocalDate.parse("2026-03-02"), ZoneOffset.UTC);
         assertEquals(Instant.parse("2026-03-03T06:00:00Z"), window.end());
-        assertEquals(480, Duration.between(window.start(), window.end()).toMinutes());
+        assertEquals(480, window.duration().toMinutes());
+        assertTrue(window.contains(window.start()));
+        assertTrue(window.contains(window.end().minusNanos(1)));
+        assertFalse(window.contains(window.end()));
+        assertFalse(window.overlaps(new Span.Window(window.end(), window.end().plusSeconds(60))));
     }
 
-    @Test void springClockChangeNeverProducesNegativeTime() {
-        var window = span("01:45", "02:15").on(LocalDate.parse("2026-03-29"), ZoneId.of("Atlantic/Canary"));
-        assertEquals(15, Duration.between(window.start(), window.end()).toMinutes());
+    @ParameterizedTest
+    @CsvSource({"2026-03-29, 15", "2026-10-25, 90"})
+    void usesElapsedTimeAcrossClockChanges(LocalDate day, long minutes) {
+        var window = span("01:45", "02:15").on(day, ZoneId.of("Atlantic/Canary"));
+        assertEquals(minutes, window.duration().toMinutes());
+    }
+
+    @Test void assignmentDatesIncludeBothBoundariesForTheSamePerson() {
+        var from = LocalDate.of(2026, 3, 2);
+        var to = from.plusDays(3);
+        var assignment = new Assignment("ofi-01", 1, from, to);
+        assertTrue(assignment.covers(from));
+        assertTrue(assignment.covers(to));
+        assertFalse(assignment.covers(to.plusDays(1)));
+        assertTrue(assignment.overlaps(new Assignment("OFI-01", 2, to, to.plusDays(2))));
+        assertFalse(assignment.overlaps(new Assignment("OFI-01", 2, to.plusDays(1), to.plusDays(2))));
+        assertFalse(assignment.overlaps(new Assignment("RES-01", 2, from, to)));
     }
 
     private Span span(String start, String end) {

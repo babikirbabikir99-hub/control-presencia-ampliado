@@ -15,8 +15,20 @@ services:
       - presence-data:/app/data
     depends_on:
       - broker
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--fail-early", "http://127.0.0.1:5181/", "http://127.0.0.1:8091/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 15s
   broker:
     image: apache/activemq:6.3.3
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/61616"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
     ports:
       - "127.0.0.1:8161:8161"
     volumes:
