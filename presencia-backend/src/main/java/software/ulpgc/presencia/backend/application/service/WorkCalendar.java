@@ -27,7 +27,7 @@ final class WorkCalendar {
     record Calendar(List<Assignment> assignments, List<CalendarException> exceptions,
                     List<Schedule> schedules, ZoneId zone) {
         Optional<Assignment> assignmentOn(LocalDate day) {
-            return assignments.stream().filter(a -> !day.isBefore(a.from()) && !day.isAfter(a.to())).findFirst();
+            return assignments.stream().filter(a -> a.covers(day)).findFirst();
         }
 
         DayPlan on(LocalDate day) {

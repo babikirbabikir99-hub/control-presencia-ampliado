@@ -62,7 +62,7 @@ public final class PresenceService implements PresenceUseCases {
         person(assignment.person());
         checkSchedule(assignment.scheduleId());
         boolean overlaps = planning.assignments(assignment.person()).stream()
-                .anyMatch(existing -> !existing.to().isBefore(assignment.from()) && !existing.from().isAfter(assignment.to()));
+                .anyMatch(assignment::overlaps);
         if (overlaps) throw new PresenceError(PERIODO_SOLAPADO, "Ya existe una asignación que coincide con ese periodo.");
         planning.addAssignment(assignment, clock.instant());
         return assignment;
@@ -157,7 +157,7 @@ public final class PresenceService implements PresenceUseCases {
         LocalDate day = time.atZone(zone()).toLocalDate();
         LocalDate yesterday = day.minusDays(1);
         boolean withinPreviousShift = plans.on(yesterday).windows().stream()
-                .anyMatch(window -> !time.isBefore(window.start()) && time.isBefore(window.end()));
+                .anyMatch(window -> window.contains(time));
         return withinPreviousShift ? yesterday : day;
     }
 
