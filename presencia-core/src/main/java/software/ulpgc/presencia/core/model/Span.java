@@ -1,5 +1,6 @@
 package software.ulpgc.presencia.core.model;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -29,5 +30,17 @@ public record Span(LocalTime start, LocalTime end) {
         return transition != null && transition.isGap() ? transition.getInstant() : local.atZone(zone).toInstant();
     }
 
-    public record Window(Instant start, Instant end) {}
+    public record Window(Instant start, Instant end) {
+        public boolean contains(Instant time) {
+            return !time.isBefore(start) && time.isBefore(end);
+        }
+
+        public boolean overlaps(Window other) {
+            return end.isAfter(other.start) && start.isBefore(other.end);
+        }
+
+        public Duration duration() {
+            return Duration.between(start, end);
+        }
+    }
 }
